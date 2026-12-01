@@ -1,0 +1,93 @@
+---
+name: checkmate-capture
+description: An open source hardware monitoring agent for Checkmate
+maintainer: BlueWave Labs
+url: https://github.com/bluewave-labs/capture
+license: AGPL-3.0-only
+release: 1
+
+
+#############################################
+#
+#   Build
+#
+#############################################
+build:
+  cmds: |
+    VERSION=$(github_latest_version bluewave-labs/capture)
+
+    case "$ARCH" in
+        armv7l) TARGET_ARCH="armv7" ;;
+        *)      TARGET_ARCH="$GO_ARCH" ;;
+    esac
+
+    download "https://github.com/bluewave-labs/capture/releases/download/v${VERSION}/capture_${VERSION}_linux_${TARGET_ARCH}.tar.gz" capture.tar.gz
+    tar xzf capture.tar.gz
+
+    set_version "$VERSION"
+
+
+#############################################
+#
+#   Package content
+#
+#############################################
+# System users created before the installation of the files
+users:
+  - name: checkmate
+    home: /opt/checkmate
+    comment: Checkmate capture user
+
+# The directories to create (missing parent directories are created automatically, with mode 755)
+directories:
+  - path: /opt/checkmate
+    mode: "750"
+    owner: checkmate
+    group: checkmate
+  - path: /opt/checkmate/bin
+    mode: "750"
+    owner: checkmate
+    group: checkmate
+
+files:
+  - build_src: capture
+    dest: /opt/checkmate/bin/capture
+    mode: "755"
+    owner: checkmate
+    group: checkmate
+  # Copy a file that is stored in dedicated package directory
+  - files_src: checkmate-capture.service
+    dest: /usr/lib/systemd/system/checkmate-capture.service
+    mode: "644"
+  # Configuration file to be edited by the user: installed on first installation only, the user
+  # modifications are kept on upgrade (deb conffile, rpm %config(noreplace))
+  - files_src: .capture.env
+    dest: /opt/checkmate/.capture.env
+    mode: "400"
+    owner: checkmate
+    group: checkmate
+    config: true
+
+# systemd units: reloaded on install/upgrade, restarted on upgrade if running, stopped and disabled
+# on removal. Not enabled automatically: the configuration file must be edited first
+systemd_units:
+  - checkmate-capture.service
+
+
+#############################################
+#
+#   Upload
+#
+#############################################
+repositories:
+  debian11: 375
+  debian12: 374
+  debian13: todo
+  ubuntu22.04: todo
+  ubuntu24.04: todo
+  ubuntu26.04: todo
+  el8: todo
+  el9: todo
+  el10: todo
+  fedora44: todo
+  fedora45: todo

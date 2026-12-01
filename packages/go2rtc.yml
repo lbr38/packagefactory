@@ -1,0 +1,53 @@
+---
+name: go2rtc
+description: Ultimate camera streaming application with support RTSP, RTMP, HTTP-FLV, WebRTC, MSE, HLS, MP4, MJPEG, HomeKit, FFmpeg, etc.
+maintainer: AlexxIT
+url: https://github.com/AlexxIT/go2rtc
+license: MIT
+release: 1
+targets: [debian11, rpm]           # deb built once (oldest dpkg), shared by every deb target
+
+
+#############################################
+#
+#   Build
+#
+#############################################
+build:
+  cmds: |
+    VERSION=$(github_latest_version AlexxIT/go2rtc)
+
+    # The 32-bit ARM build used is the ARMv6 one
+    case "$ARCH" in
+        armv7l) TARGET_ARCH="armv6" ;;
+        *)      TARGET_ARCH="$GO_ARCH" ;;
+    esac
+
+    download "https://github.com/AlexxIT/go2rtc/releases/download/v${VERSION}/go2rtc_linux_${TARGET_ARCH}" go2rtc
+
+    set_version "$VERSION"
+
+
+#############################################
+#
+#   Package content
+#
+#############################################
+files:
+  - build_src: go2rtc
+    dest: /usr/bin/go2rtc
+    mode: "755"
+
+
+#############################################
+#
+#   Upload
+#
+#############################################
+repositories:
+  deb: 764    # common repository (dist "all", section "main")
+  # el8: todo
+  # el9: todo
+  # el10: todo
+  # fedora44: todo
+  # fedora45: todo

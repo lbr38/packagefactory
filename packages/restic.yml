@@ -1,0 +1,65 @@
+---
+# Package name (lowercase letters, digits, '.', '+', '-'), must match the file name
+name: restic
+# One line summary
+description: Fast, secure, efficient backup program
+maintainer: Alexander Neumann <alexander@bumpern.de>
+url: https://restic.net
+# SPDX license identifier
+license: BSD-2-Clause
+# Package revision: increment it when the packaging changes for the same software version
+# (deb version: <version>-<release>, rpm release: <release>.<dist>)
+release: 1
+
+
+#############################################
+#
+#   Build
+#
+#############################################
+build:
+  # The commands that download/build the software, run with bash (errexit and pipefail enabled)
+  # in an empty build directory. Available variables: ARCH (x86_64, aarch64, armv7l), DEB_ARCH,
+  # RPM_ARCH, GO_ARCH (amd64, arm64, arm), TARGET (debian12, el9...), PKG_ROOT, BUILD_DIR, FILES_DIR...
+  # Available functions: github_latest_version, download, set_version
+  cmds: |
+    VERSION=$(github_latest_version restic/restic)
+
+    download "https://github.com/restic/restic/releases/download/v${VERSION}/restic_${VERSION}_linux_${GO_ARCH}.bz2" restic.bz2
+    bunzip2 -c restic.bz2 > restic
+
+    set_version "$VERSION"
+
+
+#############################################
+#
+#   Package content
+#
+#############################################
+# The files to include in the package: build_src (relative to the build directory) or files_src
+# (relative to packages/<name>/files), dest is the full installation path
+files:
+  - build_src: restic
+    dest: /usr/bin/restic
+    mode: "755"
+
+
+#############################################
+#
+#   Upload
+#
+#############################################
+# Repomanager repository id for each target ('todo': not uploaded)
+repositories:
+  debian11: 397
+  debian12: 396
+  debian13: todo
+  ubuntu22.04: todo
+  ubuntu24.04: todo
+  ubuntu26.04: todo
+  # The previous definition uploaded rpm packages to repository 140 (target to confirm)
+  el8: todo
+  el9: todo
+  el10: todo
+  fedora44: todo
+  fedora45: todo

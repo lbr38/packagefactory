@@ -1,0 +1,27 @@
+[Unit]
+Description=Capture Service
+Documentation=https://docs.checkmate.so/users-guide/server-monitoring-agent
+After=network.target
+
+[Service]
+ExecStart=/opt/checkmate/bin/capture
+WorkingDirectory=/opt/checkmate
+Restart=always
+RestartSec=3
+Type=simple
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+
+# Load environment variables from file
+EnvironmentFile=/opt/checkmate/.capture.env
+
+User=checkmate
+Group=checkmate
+
+[Install]
+WantedBy=multi-user.target

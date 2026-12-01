@@ -1,0 +1,39 @@
+---
+# Package name (lowercase letters, digits, '.', '+', '-'), must match the file name
+name: getssl
+# One line summary
+description: Obtain SSL certificates from the Let's Encrypt ACME server, suitable for automating the process on remote servers.
+maintainer: getssl developers <https://github.com/srvrco/getssl>
+url: https://github.com/srvrco/getssl
+# SPDX license identifier
+license: GPL-3.0-or-later
+# Upstream packages are architecture independent: retrieved by the main architecture jobs only
+architectures: all
+# Upstream deb packages are compressed with zstd, which the dpkg of Debian 11 cannot read
+targets: [debian12, debian13, ubuntu, rpm]
+
+
+#############################################
+#
+#   Upstream packages
+#
+#############################################
+# The packages published by upstream are uploaded as is (nothing is built)
+crawler:
+  # Packages attached to the latest release of this GitHub repository (source packages are ignored)
+  github_release: srvrco/getssl
+
+
+#############################################
+#
+#   Upload
+#
+#############################################
+# Repomanager repository id for each target ('todo': not uploaded)
+repositories:
+  deb: 1486   # common repository (dist "all", section "main")
+  # el8: todo
+  # el9: todo
+  # el10: todo
+  # fedora44: todo
+  # fedora45: todo

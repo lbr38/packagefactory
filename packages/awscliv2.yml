@@ -1,0 +1,66 @@
+---
+name: awscliv2
+description: The AWS Command Line Interface (AWS CLI) is an open source tool that enables you to interact with AWS services using commands in your command-line shell.
+maintainer: Ludovic <repomanager@protonmail.com>
+url: https://aws.amazon.com/cli/
+license: Apache-2.0
+release: 1
+# Only published for these architectures
+architectures: [x86_64, aarch64]
+
+
+#############################################
+#
+#   Build
+#
+#############################################
+build:
+  cmds: |
+    download "https://awscli.amazonaws.com/awscli-exe-linux-${ARCH}.zip" awscliv2.zip
+    unzip -q awscliv2.zip
+
+    # Install directly in the package root directory: everything in PKG_ROOT is packaged as is,
+    # symbolic links pointing to PKG_ROOT are fixed automatically
+    ./aws/install --install-dir "${PKG_ROOT}/opt/aws-cli" --bin-dir "${PKG_ROOT}/usr/bin"
+
+  # The command to retrieve the version of the software (must print the version only)
+  version_cmd: |
+    "${PKG_ROOT}/usr/bin/aws" --version | awk '{print $1}' | cut -d/ -f2
+
+
+#############################################
+#
+#   Package relationships
+#
+#############################################
+deb:
+  dependencies:
+    - libc-bin
+    - groff
+    - less
+
+rpm:
+  dependencies:
+    - glibc
+    - groff-base
+    - less
+
+
+#############################################
+#
+#   Upload
+#
+#############################################
+repositories:
+  debian11: 31
+  debian12: 32
+  debian13: todo
+  ubuntu22.04: todo
+  ubuntu24.04: todo
+  ubuntu26.04: todo
+  # The previous definition uploaded rpm packages to repository 135 (target to confirm)
+  el8: todo
+  el9: todo
+  el10: todo
+  fedora44: todo
+  fedora45: todo
