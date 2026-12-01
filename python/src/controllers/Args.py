@@ -1,6 +1,7 @@
 # coding: utf-8
 
 # Import libraries
+import os
 import re
 import argparse
 import tempfile
@@ -36,7 +37,7 @@ class Args:
         # Upload
         upload = subparsers.add_parser('upload', parents = [common], help = 'upload the built packages to Repomanager (REPO_UPLOAD_API_KEY environment variable required)')
         upload.add_argument('--input', default = 'dist', metavar = 'DIR', help = 'directory containing the built packages and their manifests (default: dist)')
-        upload.add_argument('--url', default = 'https://packages.repomanager.net', help = 'Repomanager URL (default: https://packages.repomanager.net)')
+        upload.add_argument('--url', default = os.environ.get('REPO_UPLOAD_URL', ''), help = 'Repomanager URL (default: REPO_UPLOAD_URL environment variable)')
 
         # Summary
         summary = subparsers.add_parser('summary', parents = [common], help = 'summarize the build results files (written to the GitHub Actions job summary when available)')

@@ -12,8 +12,8 @@
 - Default to brief answers. Expand only if asked.
 
 ## Project layout
-Python 3 tool that builds .deb and .rpm packages from YAML definitions and uploads them to Repomanager (`packages.repomanager.net`). `README.md` documents the definition format and the CI flow.
-- `python/packaging.py` entrypoint, commands: `check` (validate definitions), `build` (`--package`, `--output`, `--workdir`, `--arch-only`, `--results`), `upload` (`--input`, `--url`, needs `REPO_UPLOAD_API_KEY`), `summary` (`--input`, `--title`). `--debug` on each command.
+Python 3 tool that builds .deb and .rpm packages from YAML definitions and uploads them to Repomanager. `README.md` documents the definition format and the CI flow.
+- `python/packaging.py` entrypoint, commands: `check` (validate definitions), `build` (`--package`, `--output`, `--workdir`, `--arch-only`, `--results`), `upload` (`--input`, `--url` or `REPO_UPLOAD_URL`, needs `REPO_UPLOAD_API_KEY`), `summary` (`--input`, `--title`). `--debug` on each command.
 - `python/src/controllers/`: `Args.py`, `System.py` (distro/target/arch detection from `/etc/os-release` and dpkg/rpm, build deps install), `HttpRequest.py` (urllib API calls), `Upload.py` (upload, one rebuild per repository), `Summary.py` (build results files, Markdown summary in `GITHUB_STEP_SUMMARY`), `App/Color.py` (ANSI `Fore`/`Style`), `App/Utils.py` (run commands, deep merge), `Package/Definition.py` (schema validation, overrides, repositories, `SYSTEM_DIRECTORIES`), `Package/Package.py` (build dirs, cmds, version normalization, staging in `PKG_ROOT`, ownership, manifest), `Package/Scripts.py` (deb maintainer scripts and rpm scriptlets), `Package/Crawler.py` (upstream packages retrieved from a page, URL or GitHub release), `Package/Deb/Build.py`, `Package/Rpm/Build.py`.
 - `python/templates/rpm/spec` spec template with `__PLACEHOLDER__` tokens. `python/templates/build-helpers.sh` bash functions sourced before `build.cmds` (`github_latest_version`, `download`, `set_version`).
 - `python/tests/` unit tests (standard library only, `unittest`).

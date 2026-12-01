@@ -4,7 +4,7 @@
 
 Builds `.deb` and `.rpm` packages of software that is not packaged by its authors (Go binaries released as is,
 `.tar.gz` archives, installers...) from YAML definitions, for several distributions and architectures, and
-uploads them to [Repomanager](https://packages.repomanager.net). Packages published by their authors can also be
+uploads them to Repomanager. Packages published by their authors can also be
 retrieved and uploaded as is (see [Upstream packages](#upstream-packages)).
 
 ## How it works
@@ -226,7 +226,7 @@ docker run --rm --platform linux/arm64 -v "$PWD:/github-repo:ro" -v "$PWD/dist:/
     bash /github-repo/scripts/run-in-container.sh build --package restic --output /dist
 
 # Upload the packages of dist/ (done by the CI)
-REPO_UPLOAD_API_KEY=... python3 python/packaging.py upload --input dist
+REPO_UPLOAD_URL=... REPO_UPLOAD_API_KEY=... python3 python/packaging.py upload --input dist
 
 # Summarize the build results files of results/ (done by the CI, printed in Markdown outside of GitHub Actions)
 python3 python/packaging.py summary --input results

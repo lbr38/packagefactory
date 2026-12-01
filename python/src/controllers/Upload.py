@@ -42,6 +42,9 @@ class Upload:
         if apiKey == '':
             raise Exception('missing API key: REPO_UPLOAD_API_KEY environment variable is not set')
 
+        if self.url == '':
+            raise Exception('missing Repomanager URL: --url option or REPO_UPLOAD_URL environment variable is not set')
+
         # Group packages by repository
         print('\nPackages:')
 

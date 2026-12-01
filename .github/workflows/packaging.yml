@@ -227,5 +227,6 @@ jobs:
       # Only this job has access to the API key, it does not run any build command
       - name: Upload packages
         env:
+          REPO_UPLOAD_URL: ${{ secrets.REPO_UPLOAD_URL }}
           REPO_UPLOAD_API_KEY: ${{ secrets.REPO_UPLOAD_API_KEY }}
         run: python3 -u python/packaging.py upload --input dist
