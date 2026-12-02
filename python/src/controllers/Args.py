@@ -34,21 +34,30 @@ class Args:
         build.add_argument('--arch-only', action = 'store_true', help = 'skip the architecture independent packages (built on the main architecture only)')
         build.add_argument('--results', default = None, metavar = 'FILE', help = 'JSON file where the result of each package is written (read by the summary command)')
 
+        # Test
+        test = subparsers.add_parser('test', parents = [common], help = 'install, test and purge the built packages published for the current distribution (in a disposable container with systemd only)')
+        test.add_argument('--input', default = 'dist', metavar = 'DIR', help = 'directory containing the built packages and their manifests, every build included (default: dist)')
+        test.add_argument('--package', action = 'append', default = [], metavar = 'NAME', help = 'package to test, can be repeated or comma separated (default: every built package)')
+        test.add_argument('--workdir', default = tempfile.gettempdir() + '/packaging-tests', metavar = 'DIR', help = 'work directory (default: ' + tempfile.gettempdir() + '/packaging-tests)')
+        test.add_argument('--results', default = None, metavar = 'FILE', help = 'JSON file where the result of each package is written (read by the summary and upload commands)')
+
         # Upload
         upload = subparsers.add_parser('upload', parents = [common], help = 'upload the built packages to Repomanager (REPO_UPLOAD_API_KEY environment variable required)')
         upload.add_argument('--input', default = 'dist', metavar = 'DIR', help = 'directory containing the built packages and their manifests (default: dist)')
         upload.add_argument('--url', default = os.environ.get('REPO_UPLOAD_URL', ''), help = 'Repomanager URL (default: REPO_UPLOAD_URL environment variable)')
+        upload.add_argument('--tests', default = None, metavar = 'DIR', help = 'directory containing the test results files: only the packages that passed every test are uploaded')
 
         # Summary
         summary = subparsers.add_parser('summary', parents = [common], help = 'summarize the build results files (written to the GitHub Actions job summary when available)')
         summary.add_argument('--input', default = 'results', metavar = 'DIR', help = 'directory containing the build results files (default: results)')
         summary.add_argument('--title', default = 'Build summary', help = 'summary title (default: Build summary)')
+        summary.add_argument('--tests', default = None, metavar = 'DIR', help = 'directory containing the test results files (optional)')
 
         args = parser.parse_args()
 
         if args.command is None:
             parser.print_usage()
-            raise Exception('argument parsing error: a command is required (check, build, upload or summary)')
+            raise Exception('argument parsing error: a command is required (check, build, test, upload or summary)')
 
         self.command  = args.command
         self.debug    = args.debug
@@ -63,10 +72,20 @@ class Args:
             for value in args.package:
                 self.packages += [name for name in re.split(r'[\s,]+', value) if name != '']
 
+        if self.command == 'test':
+            self.input   = args.input
+            self.workdir = args.workdir
+            self.results = args.results
+
+            for value in args.package:
+                self.packages += [name for name in re.split(r'[\s,]+', value) if name != '']
+
         if self.command == 'upload':
             self.input = args.input
             self.url   = args.url
+            self.tests = args.tests
 
         if self.command == 'summary':
             self.input = args.input
             self.title = args.title
+            self.tests = args.tests

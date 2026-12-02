@@ -68,7 +68,7 @@ class Package:
     def build(self):
         # Read the definition, with the overrides matching this system
         print(' ▪ Checking definition:', end=' ')
-        self.definition, self.repositoryId = Definition(self.definitionFile).resolve(self.system.selectors())
+        self.definition, self.repository = Definition(self.definitionFile).resolve(self.system.selectors())
         self.release = self.definition.get('release', 1)
         print(Fore.GREEN + 'Done' + Style.RESET_ALL)
 
@@ -196,8 +196,8 @@ class Package:
     #
     #-------------------------------------------------------------------------------------------------------------------
     def printRepository(self):
-        if self.repositoryId is not None:
-            print(' ▪ Upload repository: ' + str(self.repositoryId))
+        if self.repository is not None:
+            print(' ▪ Upload repository: ' + 'local repository #' + str(self.repository['id']) + ', snapshot #' + str(self.repository['snapshot']))
         else:
             print(' ▪ Upload repository: ' + Fore.YELLOW + 'not configured for ' + self.system.target + ' (the package will not be uploaded)' + Style.RESET_ALL)
 
@@ -561,7 +561,7 @@ class Package:
             'target':           self.system.target,
             'arch':             'noarch' if self.noarch else self.system.arch,
             'file':             os.path.basename(path),
-            'repository_id':    self.repositoryId,
+            'repository':       self.repository,
         }
 
         try:

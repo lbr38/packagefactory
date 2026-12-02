@@ -5,7 +5,7 @@ maintainer: AlexxIT
 url: https://github.com/AlexxIT/go2rtc
 license: MIT
 release: 1
-targets: [debian11, rpm]           # deb built once (oldest dpkg), shared by every deb target
+targets: [debian11]  # deb built once (oldest dpkg), shared by every deb target
 
 
 #############################################
@@ -45,9 +45,6 @@ files:
 #
 #############################################
 repositories:
-  deb: 764    # common repository (dist "all", section "main")
-  # el8: todo
-  # el9: todo
-  # el10: todo
-  # fedora44: todo
-  # fedora45: todo
+  deb:  # common repository (dist "all", section "main")
+    id: 59
+    snapshot: 764

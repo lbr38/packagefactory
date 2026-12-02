@@ -16,12 +16,18 @@ requests and manually:
 2. **build**: one job per distribution and architecture. Each job runs `scripts/run-in-container.sh` in a
    disposable container of the target distribution (emulated with QEMU for ARM), which builds every package and
    stores them, with a JSON manifest, in the workflow artifacts. No secret is available in these jobs.
-3. **summary**: gathers the results of every build job (failed ones included) in a single table on the workflow
-   run summary page (one row per target and architecture, one column per package), followed by the errors.
-4. **upload** (push to `main`, or manual run with `upload` checked): uploads the packages to their Repomanager
-   repository, then rebuilds the metadata of each repository once. This job does not run any build command.
+3. **test**: one job per distribution and architecture. Each job starts a disposable container of the target
+   distribution running systemd (privileged, no secret), then installs every package that will be published for
+   this system, checks its enabled systemd units, runs its test commands and purges it (see [Tests](#tests)).
+4. **summary**: gathers the results of every build and test job (failed ones included) in two tables on the
+   workflow run summary page (one row per target and architecture, one column per package), followed by the errors.
+5. **upload** (push to `main`, or manual run with `upload` checked): uploads the packages that passed every test
+   to their Repomanager local repository snapshot (API v3), then rebuilds the metadata of each snapshot once and waits
+   for the rebuild tasks (packages that already exist are ignored, no rebuild without new package). Packages that failed a
+   test or were not tested are not uploaded, and a test job that failed before testing blocks the upload. This job
+   does not run any build command.
 
-Pushes to `devel`, pull requests and manual runs without upload only build the packages (dry run): they can be downloaded from the workflow
+Pushes to `devel`, pull requests and manual runs without upload only build and test the packages (dry run): they can be downloaded from the workflow
 run artifacts.
 
 Supported targets:
@@ -33,7 +39,8 @@ Supported targets:
 | `el8`, `el9`, `el10` | `almalinux:8`, `almalinux:9`, `almalinux:10` | x86_64, aarch64 | rpm |
 | `fedora44`, `fedora45` | `fedora:44`, `fedora:45` | x86_64, aarch64 | rpm |
 
-To add a target, add its entries to the workflow matrix and its repository ids to the definitions. When a Debian
+To add a target, add its entries to `.github/targets.json` (matrix of the build and test jobs) and its
+repositories to the definitions. When a Debian
 release is moved to `archive.debian.org`, add its codename to `DEBIAN_ARCHIVED_RELEASES` in
 `scripts/run-in-container.sh`.
 
@@ -169,8 +176,16 @@ overrides:                         # settings merged over the definition (lists 
     deb:                           # el, fedora), target (debian12, ubuntu24.04, el9...), codename (bookworm...)
       dependencies: [libssl1.1]
 
-repositories:                      # Repomanager repository id for each selector ('todo': not uploaded)
-  debian12: 396
+tests:                             # installation tests (see Tests)
+  targets: [deb, el9]              # selectors of the systems where the package is tested (default: see Tests,
+                                   # cannot be overridden)
+  cmds: |                          # run with bash after the installation (overridable per selector)
+    my-tool --version
+
+repositories:                      # Repomanager local repository snapshot for each selector ('todo': not uploaded)
+  debian12:
+    id: 12                         # local repository id
+    snapshot: 396                  # snapshot id, the packages are uploaded to it
   el9: todo
 ```
 
@@ -208,6 +223,25 @@ scripts (deb) or with `%attr` (rpm), after the creation of the users.
 The rpm packages are built with `AutoReqProv: no` and without binary post-processing (no stripping, no debug
 package, no shebang/rpath checks): dependencies must be declared, as for deb packages.
 
+### Tests
+
+Every built package is tested by the CI on each system where it will be published: by default, the target
+where it was built and every target resolving to the same repository snapshot. A package built on `debian12` only and
+uploaded to a common repository (a single `deb` selector) is therefore tested on every deb target (Debian 11 to 13, Ubuntu
+22.04 to 26.04); a package uploaded to a repository per target is only tested on its build target.
+`tests.targets` replaces this list. Architecture independent packages (built on x86_64) are tested on every
+architecture.
+
+On each system, in a container running systemd, each package is:
+
+1. installed with its dependencies from the distribution repositories (`apt-get install` / `dnf install`,
+   without recommended or weak dependencies);
+2. checked: the systemd units declared with `enable: true` must be enabled;
+3. tested with `tests.cmds` (bash, `errexit` and `pipefail`, in an empty directory), with the system variables
+   of the build (`TARGET`, `ARCH`...) and `PKG_NAME`, `PKG_VERSION`, `PKG_FILE`, `BUILD_TARGET`;
+4. purged with the dependencies installed with it (`apt-get purge --autoremove` / `dnf remove`), and must not
+   be installed anymore.
+
 ## Commands
 
 The build runs the commands of the definitions as root and installs packages: only run it in a disposable
@@ -225,11 +259,21 @@ docker run --rm -v "$PWD:/github-repo:ro" -v "$PWD/dist:/dist" debian:bookworm \
 docker run --rm --platform linux/arm64 -v "$PWD:/github-repo:ro" -v "$PWD/dist:/dist" debian:bookworm \
     bash /github-repo/scripts/run-in-container.sh build --package restic --output /dist
 
-# Upload the packages of dist/ (done by the CI)
-REPO_UPLOAD_URL=... REPO_UPLOAD_API_KEY=... python3 python/packaging.py upload --input dist
+# Test the packages of dist/ (every build) on Debian 13, in a container running systemd
+docker run --detach --name test-container --privileged --cgroupns=host --env container=docker \
+    --tmpfs /run --tmpfs /run/lock --volume /sys/fs/cgroup:/sys/fs/cgroup:rw \
+    -v "$PWD:/github-repo:ro" -v "$PWD/dist:/dist:ro" debian:trixie \
+    bash /github-repo/scripts/run-in-container.sh systemd
+until docker exec test-container systemctl is-system-running 2>/dev/null | grep -qE '^(running|degraded)$'; do sleep 2; done
+docker exec test-container bash /github-repo/scripts/run-in-container.sh test --input /dist
+docker rm --force test-container
 
-# Summarize the build results files of results/ (done by the CI, printed in Markdown outside of GitHub Actions)
-python3 python/packaging.py summary --input results
+# Upload the packages of dist/ that passed the tests of tests/ (done by the CI)
+REPO_UPLOAD_URL=... REPO_UPLOAD_API_KEY=... python3 python/packaging.py upload --input dist --tests tests
+
+# Summarize the build and test results files of results/ and tests/ (done by the CI, printed in Markdown
+# outside of GitHub Actions)
+python3 python/packaging.py summary --input results --tests tests
 
 # Run the unit tests (standard library only)
 python3 -m unittest discover -s python/tests
@@ -240,4 +284,8 @@ python3 -m unittest discover -s python/tests
 `summary`), `--debug` (print the
 build commands output and stack traces).
 
-Python requirements: Python 3.6+ and PyYAML for `check` and `build`, the standard library only for `upload` and `summary`.
+`test` options: `--input DIR` (packages and manifests of every build, default: `dist`), `--package NAME`,
+`--workdir DIR`, `--results FILE` (JSON result of each tested package, read by `summary` and `upload`), `--debug`
+(print the test commands output). Only run it in a disposable container running systemd.
+
+Python requirements: Python 3.6+ and PyYAML for `check`, `build` and `test`, the standard library only for `upload` and `summary`.

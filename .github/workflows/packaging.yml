@@ -36,11 +36,18 @@ jobs:
   check:
     name: Check definitions
     runs-on: ubuntu-24.04
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
 
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Matrix of the build and test jobs
+      - name: Read targets
+        id: targets
+        run: echo "targets=$(jq -c . .github/targets.json)" >> "$GITHUB_OUTPUT"
 
       - name: Check definitions
         run: |
@@ -59,49 +66,11 @@ jobs:
 
     strategy:
       fail-fast: false
-      matrix:
-        # target: name used in the 'repositories' and 'overrides' sections of the package definitions
-        # arch: architecture name (uname -m), architecture independent packages are built on x86_64 only
-        include:
-          # Debian 11
-          - { target: debian11, image: 'debian:bullseye', platform: linux/amd64, arch: x86_64 }
-          - { target: debian11, image: 'debian:bullseye', platform: linux/arm64, arch: aarch64 }
-          - { target: debian11, image: 'debian:bullseye', platform: linux/arm/v7, arch: armv7l }
-          # Debian 12
-          - { target: debian12, image: 'debian:bookworm', platform: linux/amd64, arch: x86_64 }
-          - { target: debian12, image: 'debian:bookworm', platform: linux/arm64, arch: aarch64 }
-          - { target: debian12, image: 'debian:bookworm', platform: linux/arm/v7, arch: armv7l }
-          # Debian 13
-          - { target: debian13, image: 'debian:trixie', platform: linux/amd64, arch: x86_64 }
-          - { target: debian13, image: 'debian:trixie', platform: linux/arm64, arch: aarch64 }
-          - { target: debian13, image: 'debian:trixie', platform: linux/arm/v7, arch: armv7l }
-          # Ubuntu 22.04
-          - { target: ubuntu22.04, image: 'ubuntu:22.04', platform: linux/amd64, arch: x86_64 }
-          - { target: ubuntu22.04, image: 'ubuntu:22.04', platform: linux/arm64, arch: aarch64 }
-          - { target: ubuntu22.04, image: 'ubuntu:22.04', platform: linux/arm/v7, arch: armv7l }
-          # Ubuntu 24.04
-          - { target: ubuntu24.04, image: 'ubuntu:24.04', platform: linux/amd64, arch: x86_64 }
-          - { target: ubuntu24.04, image: 'ubuntu:24.04', platform: linux/arm64, arch: aarch64 }
-          - { target: ubuntu24.04, image: 'ubuntu:24.04', platform: linux/arm/v7, arch: armv7l }
-          # Ubuntu 26.04
-          - { target: ubuntu26.04, image: 'ubuntu:26.04', platform: linux/amd64, arch: x86_64 }
-          - { target: ubuntu26.04, image: 'ubuntu:26.04', platform: linux/arm64, arch: aarch64 }
-          - { target: ubuntu26.04, image: 'ubuntu:26.04', platform: linux/arm/v7, arch: armv7l }
-          # AlmaLinux 8 (packages compatible with RHEL, Rocky Linux, Oracle Linux 8)
-          - { target: el8, image: 'almalinux:8', platform: linux/amd64, arch: x86_64 }
-          - { target: el8, image: 'almalinux:8', platform: linux/arm64, arch: aarch64 }
-          # AlmaLinux 9
-          - { target: el9, image: 'almalinux:9', platform: linux/amd64, arch: x86_64 }
-          - { target: el9, image: 'almalinux:9', platform: linux/arm64, arch: aarch64 }
-          # AlmaLinux 10
-          - { target: el10, image: 'almalinux:10', platform: linux/amd64, arch: x86_64 }
-          - { target: el10, image: 'almalinux:10', platform: linux/arm64, arch: aarch64 }
-          # Fedora 44
-          - { target: fedora44, image: 'fedora:44', platform: linux/amd64, arch: x86_64 }
-          - { target: fedora44, image: 'fedora:44', platform: linux/arm64, arch: aarch64 }
-          # Fedora 45
-          - { target: fedora45, image: 'fedora:45', platform: linux/amd64, arch: x86_64 }
-          - { target: fedora45, image: 'fedora:45', platform: linux/arm64, arch: aarch64 }
+      # .github/targets.json, one entry per system:
+      # - target: name used in the 'repositories' and 'overrides' sections of the package definitions
+      # - image, platform: container image and platform (emulated with QEMU for ARM)
+      # - arch: architecture name (uname -m), architecture independent packages are built on x86_64 only
+      matrix: ${{ fromJSON(needs.check.outputs.targets) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -170,10 +139,111 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  test:
+    name: Test ${{ matrix.target }} ${{ matrix.arch }}
+    needs: [check, build]
+    # Test the packages built successfully, even if some builds failed
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.targets) }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up QEMU
+        if: matrix.platform != 'linux/amd64'
+        uses: docker/setup-qemu-action@v4
+
+      # Packages of every build job (the packages of a common repository are tested on every target sharing it)
+      - name: Retrieve packages
+        # No artifact when every build failed: nothing to test
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: dist
+
+      # Each package is installed, tested and purged in a disposable container running systemd (privileged,
+      # without any secret)
+      - name: Test packages
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          RESULTS="${{ matrix.target }}-${{ matrix.arch }}.json"
+          ARGS=(test --input /dist --results "/results/${RESULTS}")
+
+          if [ -n "$PACKAGES" ]; then
+              ARGS+=(--package "$PACKAGES")
+          fi
+
+          mkdir -p dist results
+          STATUS=0
+
+          docker run --detach --name test-container --platform "${{ matrix.platform }}" \
+            --privileged --cgroupns=host --env container=docker \
+            --tmpfs /run --tmpfs /run/lock --volume /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            --volume "${GITHUB_WORKSPACE}:/github-repo:ro" \
+            --volume "${GITHUB_WORKSPACE}/dist:/dist:ro" \
+            --volume "${GITHUB_WORKSPACE}/results:/results" \
+            "${{ matrix.image }}" \
+            bash /github-repo/scripts/run-in-container.sh systemd
+
+          # Wait for systemd (requirements and systemd are installed first: slow with QEMU)
+          STATE=""
+
+          for ATTEMPT in $(seq 1 300); do
+              if [ "$(docker inspect --format '{{.State.Running}}' test-container)" != "true" ]; then
+                  break
+              fi
+
+              STATE=$(docker exec test-container systemctl is-system-running 2>/dev/null || true)
+
+              if [ "$STATE" == "running" ] || [ "$STATE" == "degraded" ]; then
+                  break
+              fi
+
+              sleep 2
+          done
+
+          if [ "$STATE" == "running" ] || [ "$STATE" == "degraded" ]; then
+              docker exec --env GITHUB_ACTIONS test-container \
+                bash /github-repo/scripts/run-in-container.sh "${ARGS[@]}" || STATUS=$?
+          else
+              echo "systemd did not start (state: ${STATE:-unknown}), container log:"
+              docker logs --tail 50 test-container || true
+              STATUS=1
+          fi
+
+          docker rm --force test-container >/dev/null || true
+
+          # Failure before the packages were tested (container setup, systemd...): keep it for the summary
+          if [ ! -f "results/${RESULTS}" ]; then
+              printf '{"target": "%s", "arch": "%s", "error": "%s"}\n' "${{ matrix.target }}" "${{ matrix.arch }}" \
+                "no test results, the job failed before testing the packages (see the job log)" > "results/${RESULTS}"
+          fi
+
+          exit $STATUS
+
+      # Result of each package, read by the summary and upload jobs
+      - name: Store test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ matrix.target }}-${{ matrix.arch }}
+          path: results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   summary:
     name: Summary
-    needs: build
-    # Summary of every build job, failed ones included
+    needs: [build, test]
+    # Summary of every build and test job, failed ones included
     if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: ubuntu-24.04
 
@@ -188,6 +258,14 @@ jobs:
           pattern: results-*
           path: results
 
+      - name: Retrieve test results
+        # No artifact when the test jobs did not run
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: tests-*
+          path: tests
+
       - name: Write summary
         env:
           # Same condition as the upload job
@@ -201,12 +279,13 @@ jobs:
               MODE="build only, no upload"
           fi
 
-          python3 -u python/packaging.py summary --input results --title "Build summary (${MODE})"
+          python3 -u python/packaging.py summary --input results --tests tests --title "Build summary (${MODE})"
 
   upload:
     name: Upload packages
-    needs: build
-    # Upload the packages built successfully, even if some builds failed (push to main only: devel is a dry run)
+    needs: [build, test]
+    # Upload the packages built and tested successfully, even if some builds failed (push to main only: devel is a
+    # dry run)
     if: >-
       ${{ !cancelled() && needs.build.result != 'skipped' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' ||
@@ -224,9 +303,16 @@ jobs:
           pattern: packages-*
           path: dist
 
+      - name: Retrieve test results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: tests-*
+          path: tests
+
       # Only this job has access to the API key, it does not run any build command
       - name: Upload packages
         env:
           REPO_UPLOAD_URL: ${{ secrets.REPO_UPLOAD_URL }}
           REPO_UPLOAD_API_KEY: ${{ secrets.REPO_UPLOAD_API_KEY }}
-        run: python3 -u python/packaging.py upload --input dist
+        # Packages that failed a test, or were not tested, are not uploaded
+        run: python3 -u python/packaging.py upload --input dist --tests tests

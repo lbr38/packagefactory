@@ -10,7 +10,7 @@ license: GPL-3.0-or-later
 # Upstream packages are architecture independent: retrieved by the main architecture jobs only
 architectures: all
 # Upstream deb packages are compressed with zstd, which the dpkg of Debian 11 cannot read
-targets: [debian12, debian13, ubuntu, rpm]
+targets: [debian12, rpm]
 
 
 #############################################
@@ -29,11 +29,17 @@ crawler:
 #   Upload
 #
 #############################################
-# Repomanager repository id for each target ('todo': not uploaded)
+# Repomanager local repository snapshot for each target ('todo': not uploaded)
 repositories:
-  deb: 1486   # common repository (dist "all", section "main")
-  # el8: todo
-  # el9: todo
-  # el10: todo
-  # fedora44: todo
-  # fedora45: todo
+  deb:  # common repository (dist "all", section "main")
+    id: 93
+    snapshot: 1486
+  el8:
+    id: 101
+    snapshot: 1546
+  el9:
+    id: 103
+    snapshot: 1548
+  el10:
+    id: 102
+    snapshot: 1547

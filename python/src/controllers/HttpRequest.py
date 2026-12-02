@@ -11,7 +11,7 @@ import urllib.request
 class HttpRequest:
     #-----------------------------------------------------------------------------------------------
     #
-    #   HTTP client for the Repomanager API (standard library only)
+    #   HTTP client for the Repomanager API v3 (standard library only)
     #
     #-----------------------------------------------------------------------------------------------
     def __init__(self, apiKey: str, timeout: int = 300):
@@ -21,13 +21,11 @@ class HttpRequest:
 
     #-----------------------------------------------------------------------------------------------
     #
-    #   POST request uploading a file (multipart/form-data), return the response messages
+    #   POST request uploading files (multipart/form-data), return the JSON response
     #
     #-----------------------------------------------------------------------------------------------
-    def postFile(self, url: str, filePath: str, fields: dict = None):
+    def postFiles(self, url: str, field: str, filePaths: list, fields: dict = None):
         boundary = uuid.uuid4().hex
-        filename = os.path.basename(filePath)
-        mimeType = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
         body     = b''
 
         for name, value in (fields or {}).items():
@@ -35,73 +33,110 @@ class HttpRequest:
                      + 'Content-Disposition: form-data; name="' + name + '"\r\n\r\n'
                      + value + '\r\n').encode('utf-8')
 
-        with open(filePath, 'rb') as file:
-            content = file.read()
+        for filePath in filePaths:
+            filename = os.path.basename(filePath)
+            mimeType = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
 
-        body += ('--' + boundary + '\r\n'
-                 + 'Content-Disposition: form-data; name="file1"; filename="' + filename + '"\r\n'
-                 + 'Content-Type: ' + mimeType + '\r\n\r\n').encode('utf-8')
-        body += content
-        body += ('\r\n--' + boundary + '--\r\n').encode('utf-8')
+            with open(filePath, 'rb') as file:
+                content = file.read()
+
+            body += ('--' + boundary + '\r\n'
+                     + 'Content-Disposition: form-data; name="' + field + '"; filename="' + filename + '"\r\n'
+                     + 'Content-Type: ' + mimeType + '\r\n\r\n').encode('utf-8')
+            body += content
+            body += b'\r\n'
+
+        body += ('--' + boundary + '--\r\n').encode('utf-8')
 
         return self.send('POST', url, body, 'multipart/form-data; boundary=' + boundary)
 
 
     #-----------------------------------------------------------------------------------------------
     #
-    #   PUT request with a JSON body, return the response messages
+    #   GET and POST (JSON body) requests, return the JSON response
     #
     #-----------------------------------------------------------------------------------------------
-    def put(self, url: str, data: dict):
-        return self.send('PUT', url, json.dumps(data).encode('utf-8'), 'application/json')
+    def get(self, url: str):
+        return self.send('GET', url)
+
+    def post(self, url: str, data: dict):
+        return self.send('POST', url, json.dumps(data).encode('utf-8'), 'application/json')
 
 
     #-----------------------------------------------------------------------------------------------
     #
-    #   Send a request, return the messages of the response ('message' key of the JSON response)
+    #   Send a request, return the JSON response ({'data': ..., 'meta': {'message': ...}})
     #
     #-----------------------------------------------------------------------------------------------
-    def send(self, method: str, url: str, body: bytes, contentType: str):
-        request = urllib.request.Request(url, data = body, method = method, headers = {
+    def send(self, method: str, url: str, body: bytes = None, contentType: str = None):
+        headers = {
+            'Accept':        'application/json',
             'Authorization': 'Bearer ' + self.apiKey,
-            'Content-Type':  contentType,
             'User-Agent':    'packaging-tool',
-        })
+        }
+
+        if contentType is not None:
+            headers['Content-Type'] = contentType
+
+        request = urllib.request.Request(url, data = body, method = method, headers = headers)
 
         try:
             with urllib.request.urlopen(request, timeout = self.timeout) as response:
                 text = response.read().decode('utf-8', 'replace')
         except urllib.error.HTTPError as e:
-            # Error messages of the API ('message_error' key), or HTTP status
-            messages = self.messages(e.read().decode('utf-8', 'replace'), 'message_error')
-
-            if not messages:
-                messages = ['HTTP ' + str(e.code) + ' ' + str(e.reason)]
-
-            raise Exception('HTTP request error: ' + '\n'.join(messages))
+            raise Exception('HTTP request error: ' + self.problem(e.read().decode('utf-8', 'replace'), e))
         except urllib.error.URLError as e:
             raise Exception('HTTP request error: ' + str(e.reason))
         except OSError as e:
             raise Exception('HTTP request error: ' + str(e))
 
-        return self.messages(text, 'message')
-
-
-    #-----------------------------------------------------------------------------------------------
-    #
-    #   Return the messages of a JSON response key (string or list of strings)
-    #
-    #-----------------------------------------------------------------------------------------------
-    def messages(self, text: str, key: str):
         try:
             data = json.loads(text)
         except ValueError:
-            return []
+            raise Exception('HTTP request error: invalid JSON response from ' + url)
 
-        if not isinstance(data, dict) or key not in data:
-            return []
+        if not isinstance(data, dict):
+            raise Exception('HTTP request error: unexpected response from ' + url)
 
-        if isinstance(data[key], list):
-            return [str(message) for message in data[key]]
+        return data
 
-        return [str(data[key])]
+
+    #-----------------------------------------------------------------------------------------------
+    #
+    #   Return the message of an error response (Problem Details, RFC 9457), or the HTTP status
+    #
+    #-----------------------------------------------------------------------------------------------
+    def problem(self, text: str, error: urllib.error.HTTPError):
+        status = 'HTTP ' + str(error.code) + ' ' + str(error.reason)
+
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return status
+
+        if not isinstance(data, dict) or not data.get('detail'):
+            return status
+
+        message = str(data['detail']) + ' (' + str(data.get('code', status)) + ')'
+
+        # Parameters in error: body field (pointer) or query parameter
+        for item in data.get('errors') or []:
+            if isinstance(item, dict):
+                message += '\n' + str(item.get('pointer') or item.get('parameter') or '') + ': ' + str(item.get('detail', ''))
+
+        return message
+
+
+    #-----------------------------------------------------------------------------------------------
+    #
+    #   Return the message of a response ('meta.message', empty if not set)
+    #
+    #-----------------------------------------------------------------------------------------------
+    @staticmethod
+    def message(response: dict):
+        meta = response.get('meta')
+
+        if not isinstance(meta, dict) or not meta.get('message'):
+            return ''
+
+        return str(meta['message'])

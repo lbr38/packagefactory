@@ -35,10 +35,10 @@ class SummaryTests(unittest.TestCase):
             error = 'build commands failed (exit code 1):\n' + '\n'.join('line ' + str(index) for index in range(100))
 
             Summary.writeResults(directory + '/el10-x86_64.json', FakeSystem('el10', 'x86_64'), [
-                {'name': 'tool', 'status': 'failed', 'version': None, 'repository_id': None, 'error': error},
+                {'name': 'tool', 'status': 'failed', 'version': None, 'repository': None, 'error': error},
             ])
             Summary.writeResults(directory + '/el8-x86_64.json', FakeSystem('el8', 'x86_64'), [
-                {'name': 'tool', 'status': 'built', 'version': '1.0', 'repository_id': None, 'error': None},
+                {'name': 'tool', 'status': 'built', 'version': '1.0', 'repository': None, 'error': None},
             ])
 
             with open(directory + '/debian11-armv7l.json', 'w', encoding = 'utf-8') as file:
@@ -64,6 +64,51 @@ class SummaryTests(unittest.TestCase):
             '| el10 | x86_64 | **1 failed** | **failed** |',
         ])
         self.assertIn('<summary>el10 x86_64: tool: build commands failed (exit code 1)</summary>', markdown)
+
+    #-----------------------------------------------------------------------------------------------
+    #
+    #   Test results: one result per tested package file, origin shown when built on another target
+    #
+    #-----------------------------------------------------------------------------------------------
+    def test_tests_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Summary.writeResults(directory + '/results/debian12-x86_64.json', FakeSystem('debian12', 'x86_64'), [
+                {'name': 'tool', 'status': 'built', 'version': '1.0', 'repository': {'id': 1, 'snapshot': 10}, 'error': None},
+            ])
+            Summary.writeResults(directory + '/tests/debian12-x86_64.json', FakeSystem('debian12', 'x86_64'), [
+                {'name': 'tool', 'status': 'passed', 'version': '1.0', 'file': 'tool_1.0-1_amd64.deb',
+                 'build_target': 'debian12', 'build_arch': 'x86_64', 'error': None},
+            ])
+            Summary.writeResults(directory + '/tests/ubuntu24.04-x86_64.json', FakeSystem('ubuntu24.04', 'x86_64'), [
+                {'name': 'tool', 'status': 'failed', 'version': '1.0', 'file': 'tool_1.0-1_amd64.deb',
+                 'build_target': 'debian12', 'build_arch': 'x86_64', 'error': 'test commands failed (exit code 1):\nmissing library'},
+            ])
+
+            with open(directory + '/tests/el9-x86_64.json', 'w', encoding = 'utf-8') as file:
+                json.dump({'target': 'el9', 'arch': 'x86_64', 'error': 'systemd did not start'}, file)
+
+            with mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': directory + '/summary.md'}), mock.patch('sys.stdout', new_callable = io.StringIO):
+                self.assertEqual(Summary(directory + '/results', 'Build summary', directory + '/tests').run(), 0)
+
+            with open(directory + '/summary.md', encoding = 'utf-8') as file:
+                markdown = file.read()
+
+        self.assertIn('### Installation tests', markdown)
+        self.assertIn('**3 systems: 1 OK, 2 failed** (packages: 1 passed, 1 failed)', markdown)
+        self.assertIn('| debian12 | x86_64 | OK | passed |', markdown)
+        self.assertIn('| ubuntu24.04 | x86_64 | **1 failed** | **failed** (debian12) |', markdown)
+        self.assertIn('| el9 | x86_64 | **job failed** | - |', markdown)
+        self.assertIn('<summary>ubuntu24.04 x86_64: tool (built on debian12): test commands failed (exit code 1)</summary>', markdown)
+
+    def test_no_test_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Summary.writeResults(directory + '/results/el9-x86_64.json', FakeSystem('el9', 'x86_64'), [])
+
+            with mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': directory + '/summary.md'}), mock.patch('sys.stdout', new_callable = io.StringIO):
+                Summary(directory + '/results', 'Build summary', directory + '/tests').run()
+
+            with open(directory + '/summary.md', encoding = 'utf-8') as file:
+                self.assertIn('No test results.', file.read())
 
     def test_no_results(self):
         with tempfile.TemporaryDirectory() as directory:
