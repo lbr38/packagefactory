@@ -52,8 +52,12 @@ rpm:
 #
 #############################################
 repositories:
-  debian11: 31
-  debian12: 32
+  debian11:
+    id: todo
+    snapshot: 31
+  debian12:
+    id: todo
+    snapshot: 32
   debian13: todo
   ubuntu22.04: todo
   ubuntu24.04: todo

@@ -10,7 +10,7 @@ license: BSD-2-Clause
 # Package revision: increment it when the packaging changes for the same software version
 # (deb version: <version>-<release>, rpm release: <release>.<dist>)
 release: 1
-
+targets: [debian12, rpm]
 
 #############################################
 #
@@ -46,20 +46,33 @@ files:
 
 #############################################
 #
+#   Tests
+#
+#############################################
+# Installation tests (CI): the package is installed in a container running systemd, the commands
+# are run, then the package is purged. Tested on the target where it was built and on every target
+# sharing its repository (deb: 1540 below, every deb target), or on the 'targets' selectors
+tests:
+  cmds: |
+    restic version
+
+
+#############################################
+#
 #   Upload
 #
 #############################################
-# Repomanager repository id for each target ('todo': not uploaded)
+# Repomanager local repository snapshot for each target
 repositories:
-  debian11: 397
-  debian12: 396
-  debian13: todo
-  ubuntu22.04: todo
-  ubuntu24.04: todo
-  ubuntu26.04: todo
-  # The previous definition uploaded rpm packages to repository 140 (target to confirm)
-  el8: todo
-  el9: todo
-  el10: todo
-  fedora44: todo
-  fedora45: todo
+  deb:  # common repository (dist "all", section "main")
+    id: 58
+    snapshot: 1540
+  el8:
+    id: 57
+    snapshot: 1538
+  el9:
+    id: 95
+    snapshot: 1535
+  el10:
+    id: 94
+    snapshot: 1534

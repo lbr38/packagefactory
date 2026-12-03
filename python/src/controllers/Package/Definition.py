@@ -48,11 +48,12 @@ class Definition:
     # Allowed keys
     TOP_KEYS       = ['name', 'description', 'long_description', 'maintainer', 'url', 'license', 'release',
                       'architectures', 'targets', 'build', 'crawler', 'users', 'directories', 'files',
-                      'systemd_units', 'scripts', 'deb', 'rpm', 'overrides', 'repositories']
+                      'systemd_units', 'scripts', 'deb', 'rpm', 'tests', 'overrides', 'repositories']
     REQUIRED_KEYS  = ['name', 'description', 'maintainer', 'url', 'license']
     BUILD_KEYS     = ['cmds', 'version_cmd', 'dependencies']
     CRAWLER_KEYS   = ['url', 'github_release', 'filters']
     FILTER_KEYS    = ['include', 'exclude']
+    TESTS_KEYS     = ['targets', 'cmds']
     # Sections describing how to build a package (not available for upstream packages retrieved by the crawler)
     BUILD_SECTIONS = ['release', 'build', 'users', 'directories', 'files', 'systemd_units', 'scripts', 'deb', 'rpm']
     USER_KEYS      = ['name', 'group', 'home', 'shell', 'comment']
@@ -111,9 +112,13 @@ class Definition:
                 if key in override:
                     self.fail('overrides.' + selector + '.' + key, 'cannot be overridden')
 
+            # The systems where the package is tested are the same for every target
+            if isinstance(override.get('tests'), dict) and 'targets' in override['tests']:
+                self.fail('overrides.' + selector + '.tests.targets', 'cannot be overridden')
+
             self.validate(self.utils.deepMerge(self.base(), override), 'overrides.' + selector + ' > ')
 
-        # Validate the repositories (repository id or 'todo' for each selector)
+        # Validate the repositories (Repomanager local repository snapshot or 'todo' for each selector)
         repositories = self.definition.get('repositories', {})
         self.context = ''
         self.checkType(repositories, dict, 'repositories', 'a mapping')
@@ -121,10 +126,21 @@ class Definition:
         for selector, repository in repositories.items():
             self.checkSelector(selector, 'repositories')
 
-            validId = isinstance(repository, int) and not isinstance(repository, bool) and repository > 0
+            if repository == 'todo':
+                continue
 
-            if not validId and repository != 'todo':
-                self.fail('repositories.' + selector, 'must be a repository id or "todo"')
+            key = 'repositories.' + str(selector)
+            self.checkType(repository, dict, key, 'a mapping (id, snapshot) or "todo"')
+
+            for name in repository:
+                if name not in ['id', 'snapshot']:
+                    self.fail(key + '.' + str(name), 'unknown key (allowed: id, snapshot)')
+
+            for name in ['id', 'snapshot']:
+                value = repository.get(name)
+
+                if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                    self.fail(key + '.' + name, 'must be a positive integer')
 
 
     #-------------------------------------------------------------------------------------------------------------------
@@ -143,7 +159,7 @@ class Definition:
     #-------------------------------------------------------------------------------------------------------------------
     #
     #   Return the definition to use on a system (overrides applied from the least to the most
-    #   specific selector) and its repository id (None if not configured)
+    #   specific selector) and its repository ({id, snapshot} of a local repository, None if not configured)
     #
     #-------------------------------------------------------------------------------------------------------------------
     def resolve(self, selectors: list):
@@ -160,8 +176,10 @@ class Definition:
                 repository = repositories[selector]
 
         # 'todo': repository not created yet
-        if not isinstance(repository, int):
+        if not isinstance(repository, dict):
             repository = None
+        else:
+            repository = {'id': repository['id'], 'snapshot': repository['snapshot']}
 
         return definition, repository
 
@@ -223,6 +241,23 @@ class Definition:
 
         if ('build' in definition) == ('crawler' in definition):
             self.fail('', 'must have either a "build" or a "crawler" section')
+
+        # Installation tests (built and upstream packages)
+        if 'tests' in definition:
+            tests = definition['tests']
+            self.checkKeys(tests, self.TESTS_KEYS, 'tests')
+
+            if 'targets' in tests:
+                self.checkType(tests['targets'], list, 'tests.targets', 'a list of selectors')
+
+                if not tests['targets']:
+                    self.fail('tests.targets', 'must not be empty')
+
+                for index, selector in enumerate(tests['targets']):
+                    self.checkSelector(selector, 'tests.targets[' + str(index) + ']')
+
+            if 'cmds' in tests:
+                self.checkString(tests['cmds'], 'tests.cmds', multiLine = True)
 
         # Upstream packages retrieved by the crawler (uploaded as is)
         if 'crawler' in definition:

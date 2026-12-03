@@ -1,0 +1,176 @@
+---
+name: motion
+description: Motion detection and video surveillance software for video4linux and libcamera devices
+long_description: |
+  Motion monitors the video signal from cameras (V4L2, libcamera, network cameras) and detects
+  changes in the images. It records pictures and movies, runs commands on events and provides
+  a web control interface and MJPEG streams.
+maintainer: Motion Project <https://github.com/Motion-Project/motion>
+url: https://motion-project.github.io
+license: GPL-3.0-or-later
+release: 1
+# deb only: ffmpeg and libmicrohttpd are not available in the EL base repositories and the
+# C++20 compiler of EL8 is too old. Debian 11 has no libcamera. Built for each target (linked to
+# the ffmpeg and libcamera versions of the distribution): the library dependencies are declared
+# for each target and the packages cannot be shared in a common repository
+targets: [debian12, debian13, ubuntu24.04, ubuntu26.04]
+
+
+#############################################
+#
+#   Build
+#
+#############################################
+build:
+  # Motion 5.x is not released yet: built from a commit of the master branch (update COMMIT to
+  # upgrade, switch to github_latest_version once a 5.x release is published)
+  cmds: |
+    COMMIT="8cf1700f785fd8938e0fd84f92fe772352e660d9"
+
+    git init --quiet motion
+    cd motion
+    git fetch --quiet --depth 1 https://github.com/Motion-Project/motion.git "$COMMIT"
+    git checkout --quiet --detach FETCH_HEAD
+
+    # Base version of the sources, followed by the commit date and hash (5.0.0~git20260306.8cf1700:
+    # sorted before the 5.0.0 release)
+    BASE_VERSION=$(sed -n 's/^BASE_VERSION="\(.*\)"$/\1/p' scripts/version.sh)
+    COMMIT_DATE=$(git show -s --date=format:%Y%m%d --format=%cd)
+
+    # The libcamera of Ubuntu 22.04 (early snapshot, pkg-config module 'camera') is not supported
+    LIBCAM="--with-libcam"
+
+    if [ "$TARGET" == "ubuntu22.04" ]; then
+        LIBCAM="--without-libcam"
+    fi
+
+    # Optional features not used are disabled explicitly: they would otherwise be enabled when their
+    # development package is installed as a dependency of another one (undeclared runtime dependencies)
+    autoreconf -fi
+    ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
+        "$LIBCAM" --with-webp --with-v4l2 \
+        --without-opencv --without-mariadb --without-mysql --without-pgsql --without-sqlite3 \
+        --without-alsa --without-pulse --without-fftw3
+    make -j"$(nproc)"
+    make install DESTDIR="$PKG_ROOT"
+
+    # Debug symbols are always enabled by configure (-g3)
+    strip --strip-unneeded "$PKG_ROOT/usr/bin/motion"
+
+    # The binary path of the systemd unit is not substituted by configure
+    sed -i 's|@BIN_PATH@|/usr/bin|' data/motion-dist.service
+
+    set_version "${BASE_VERSION}~git${COMMIT_DATE}.${COMMIT:0:7}"
+
+  dependencies:
+    deb: [git, autoconf, automake, autopoint, build-essential, pkgconf, libtool, gettext, zlib1g-dev,
+          libjpeg-dev, libavformat-dev, libavcodec-dev, libavutil-dev, libswscale-dev, libavdevice-dev,
+          libwebp-dev, libmicrohttpd-dev, libcamera-dev]
+
+
+#############################################
+#
+#   Package content
+#
+#############################################
+# 'make install' stages the binary, the manual, the documentation, the translations and the
+# reference configuration files (/var/lib/motion/*-dist.conf) in $PKG_ROOT
+users:
+  - name: motion
+    home: /var/lib/motion
+    comment: Motion user
+
+# Configuration directory of motion 5.x (motion.conf, camera files, database) and default media
+# directory: writable by motion (the web control interface saves the configuration)
+directories:
+  - path: /var/lib/motion
+    mode: "750"
+    owner: motion
+    group: motion
+
+files:
+  - build_src: motion/data/motion-dist.conf
+    dest: /var/lib/motion/motion.conf
+    mode: "640"
+    owner: motion
+    group: motion
+    config: true
+  - build_src: motion/data/camera1-dist.conf
+    dest: /var/lib/motion/camera1.conf
+    mode: "640"
+    owner: motion
+    group: motion
+    config: true
+  - build_src: motion/data/motion-dist.service
+    dest: /usr/lib/systemd/system/motion.service
+    mode: "644"
+
+# Not enabled automatically: the configuration must be edited first
+systemd_units:
+  - motion.service
+
+scripts:
+  postinst: |
+    # Access to the video devices
+    if [ "$PKG_ACTION" == "install" ]; then
+        usermod -a -G video motion
+    fi
+
+deb:
+  section: video
+  # libcamera pipeline handlers and image processing algorithms
+  recommends: [libcamera-ipa]
+
+# Shared libraries motion is linked against on each target (objdump -p /usr/bin/motion | grep NEEDED,
+# then dpkg -S on each library): update them when a distribution changes its ffmpeg or libcamera version
+overrides:
+  debian12:
+    deb:
+      dependencies: [libc6, libgcc-s1, libstdc++6, zlib1g, libjpeg62-turbo, libmicrohttpd12, libwebp7, libwebpmux3,
+                     libcamera0.0.3, libavcodec59, libavdevice59, libavformat59, libavutil57, libswscale6]
+  debian13:
+    deb:
+      dependencies: [libc6, libgcc-s1, libstdc++6, zlib1g, libjpeg62-turbo, libmicrohttpd12t64, libwebp7, libwebpmux3,
+                     libcamera0.4, libavcodec61, libavdevice61, libavformat61, libavutil59, libswscale8]
+
+  ubuntu24.04:
+    deb:
+      dependencies: [libc6, libgcc-s1, libstdc++6, zlib1g, libjpeg-turbo8, libmicrohttpd12t64, libwebp7, libwebpmux3,
+                     libcamera0.2, libavcodec60, libavdevice60, libavformat60, libavutil58, libswscale7]
+  ubuntu26.04:
+    deb:
+      dependencies: [libc6, libgcc-s1, libstdc++6, zlib1g, libjpeg-turbo8, libmicrohttpd12t64, libwebp7, libwebpmux3,
+                     libcamera0.7, libavcodec62, libavdevice62, libavformat62, libavutil60, libswscale9]
+
+
+#############################################
+#
+#   Tests
+#
+#############################################
+tests:
+  # motion -h prints the usage and exits with code 1 (no usage: the binary could not be loaded)
+  cmds: |
+    motion -h > usage.txt || true
+    grep -q '^usage:' usage.txt
+
+
+#############################################
+#
+#   Upload
+#
+#############################################
+# One repository per target: the packages are linked to the libraries of each distribution
+repositories:
+  debian12:
+    id: 36
+    snapshot: 1543
+  debian13:
+    id: 98
+    snapshot: 1542
+  ubuntu24.04:
+    id: 99
+    snapshot: 1544
+  ubuntu26.04:
+    id: 100
+    snapshot: 1545

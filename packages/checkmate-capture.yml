@@ -5,7 +5,7 @@ maintainer: BlueWave Labs
 url: https://github.com/bluewave-labs/capture
 license: AGPL-3.0-only
 release: 1
-
+targets: [debian11, rpm]
 
 #############################################
 #
@@ -80,14 +80,15 @@ systemd_units:
 #
 #############################################
 repositories:
-  debian11: 375
-  debian12: 374
-  debian13: todo
-  ubuntu22.04: todo
-  ubuntu24.04: todo
-  ubuntu26.04: todo
-  el8: todo
-  el9: todo
-  el10: todo
-  fedora44: todo
-  fedora45: todo
+  deb:
+    id: 104
+    snapshot: 1549
+  el8:
+    id: 105
+    snapshot: 1550
+  el9:
+    id: 106
+    snapshot: 1551
+  el10:
+    id: 107
+    snapshot: 1552
