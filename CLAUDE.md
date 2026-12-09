@@ -24,7 +24,7 @@ Python 3 tool that builds .deb and .rpm packages from YAML definitions and uploa
 - Python deps: PyYAML for `check`/`build`/`test` (Python 3.6+ compatible: AlmaLinux 8), standard library only for `upload` and `summary`.
 
 ## Package definitions
-- Required: `name` (= file name), `description`, `maintainer`, `url`, `license`, and `build.cmds` or `crawler` (upstream packages uploaded as is, see `packages/getssl.yml`). Unknown keys are rejected, see `README.md` for the full reference.
+- Required: `name` (= file name), `description`, `maintainer`, `url`, `license`, and `build.cmds` or `crawler` (upstream packages uploaded as is, see `README.md`). Unknown keys are rejected, see `README.md` for the full reference.
 - `build.cmds` runs with bash (errexit, pipefail) in an empty build dir and calls `set_version` (or `build.version_cmd`). Files are selected with `files` (`build_src`/`files_src`, full `dest` path) or written in `$PKG_ROOT`.
 - Other sections: `release`, `architectures` (`any`, `all`, list), `targets` (selectors where the package is built), `users`, `directories`, `files` (`config`, default true under `/etc`), `systemd_units`, `scripts` (`$PKG_ACTION`), `deb`/`rpm` (relationships), `tests` (`targets`, `cmds`), `overrides` and `repositories` (`{id, snapshot}` of a local repository, or `todo`) keyed by selector (format, family, target such as `debian12`/`el9`, codename).
 - Modes are quoted octal strings (`"755"`). System directories (`/usr/bin`...) must not be declared. Follow the structure and comments of existing definitions (`packages/restic.yml` is the reference).

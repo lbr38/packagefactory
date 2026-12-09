@@ -194,7 +194,6 @@ repositories:                      # Repomanager local repository snapshot for e
 A `crawler` section, instead of `build`, retrieves the deb or rpm packages published by the authors of a software
 and uploads them as is (nothing is built, the version is read from the package metadata). The `build`, `release`,
 `users`, `directories`, `files`, `systemd_units`, `scripts`, `deb` and `rpm` sections are not available.
-`packages/getssl.yml` is an example.
 
 ```yaml
 crawler:
@@ -211,7 +210,8 @@ crawler:
 Only the packages of the current format (`.deb` or `.rpm`) and architecture are kept. Architecture independent
 packages (`all`, `noarch`) are kept by the x86_64 jobs only (set `architectures: all` to skip the other jobs).
 Source packages (`.src.rpm`) are ignored. Use `targets` to exclude the systems that cannot read the upstream
-packages (for example, the dpkg of Debian 11 cannot read zstd compressed packages).
+packages (for example, the dpkg of Debian 11 cannot read zstd compressed packages), and `tests.targets` when they are
+uploaded to a common repository (tested on every target sharing it, see Tests).
 
 Configuration files (`config: true`) are installed on first installation only: modifications made on the
 target system are kept on upgrade (deb conffiles, rpm `%config(noreplace)`), including on the first upgrade from

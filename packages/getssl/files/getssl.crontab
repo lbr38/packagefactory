@@ -1,0 +1,5 @@
+# Renewal of the certificates of every configured domain (configuration in /etc/getssl or /root/.getssl,
+# created with: getssl -c <domain>). Run daily: a certificate is only renewed when it is close to its expiry.
+# -U: no check for a more recent getssl release (updates come from the package)
+# Uncomment the line below to enable it
+# 17 3 * * * root /usr/bin/getssl -U -a >> /var/log/getssl.log 2>&1

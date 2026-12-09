@@ -7,21 +7,88 @@ maintainer: getssl developers <https://github.com/srvrco/getssl>
 url: https://github.com/srvrco/getssl
 # SPDX license identifier
 license: GPL-3.0-or-later
-# Upstream packages are architecture independent: retrieved by the main architecture jobs only
+# Package revision: increment it when the packaging changes for the same software version
+# (deb version: <version>-<release>, rpm release: <release>.<dist>)
+# 2: built from the upstream sources, replaces the upstream packages (2.52-1)
+release: 2
+# Bash scripts only
 architectures: all
-# Upstream deb packages are compressed with zstd, which the dpkg of Debian 11 cannot read
 targets: [debian12, rpm]
 
 
 #############################################
 #
-#   Upstream packages
+#   Build
 #
 #############################################
-# The packages published by upstream are uploaded as is (nothing is built)
-crawler:
-  # Packages attached to the latest release of this GitHub repository (source packages are ignored)
-  github_release: srvrco/getssl
+build:
+  # Sources of the latest release (same content as the upstream packages: Makefile and getssl.spec)
+  cmds: |
+    VERSION=$(github_latest_version srvrco/getssl)
+
+    download "https://github.com/srvrco/getssl/archive/refs/tags/v${VERSION}.tar.gz" getssl.tar.gz
+    mkdir src
+    tar xzf getssl.tar.gz -C src --strip-components=1
+
+    set_version "$VERSION"
+
+
+#############################################
+#
+#   Package content
+#
+#############################################
+# The files to include in the package: build_src (relative to the build directory) or files_src
+# (relative to packages/<name>/files), dest is the full installation path
+files:
+  - build_src: src/getssl
+    dest: /usr/bin/getssl
+    mode: "755"
+  # DNS challenge scripts and their documentation (source modes kept)
+  - build_src: src/dns_scripts
+    dest: /usr/share/getssl/dns_scripts
+  - build_src: src/other_scripts
+    dest: /usr/share/getssl/other_scripts
+  # Daily renewal of every certificate, disabled (commented line). Replaces the upstream file: run monthly
+  # (renewal window missed), '&>>' not supported by the cron shell, '-u' replaces the packaged /usr/bin/getssl
+  - files_src: getssl.crontab
+    dest: /etc/cron.d/getssl
+    mode: "644"
+  - build_src: src/getssl.logrotate
+    dest: /etc/logrotate.d/getssl
+    mode: "644"
+
+
+#############################################
+#
+#   Dependencies
+#
+#############################################
+# Commands checked by getssl at startup: which, openssl, curl, one of dig/nslookup/drill/host
+# (the others are provided by the base system)
+deb:
+  dependencies: [curl, openssl, "bind9-dnsutils | dnsutils | bind9-host | ldnsutils"]
+
+# Files instead of package names: curl is provided by curl or curl-minimal (conflicting packages)
+rpm:
+  dependencies: [/usr/bin/curl, /usr/bin/openssl, /usr/bin/dig, /usr/bin/which]
+
+
+#############################################
+#
+#   Tests
+#
+#############################################
+# Installation tests (CI): the package is installed in a container running systemd, the commands
+# are run, then the package is purged. Tested on the target where it was built and on every target
+# sharing its repository (deb: 93 below, every deb target), or on the 'targets' selectors
+tests:
+  # Creating a configuration checks the commands required by getssl (fails if one is missing)
+  cmds: |
+    getssl --version
+    getssl -U -w "$PWD/config" -c localhost
+    test -s config/getssl.cfg
+    test -s config/localhost/getssl.cfg
 
 
 #############################################
