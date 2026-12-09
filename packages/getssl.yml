@@ -13,7 +13,7 @@ license: GPL-3.0-or-later
 release: 2
 # Bash scripts only
 architectures: all
-targets: [debian12, rpm]
+targets: [debian11, rpm]
 
 
 #############################################
