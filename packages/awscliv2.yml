@@ -52,19 +52,16 @@ rpm:
 #
 #############################################
 repositories:
-  debian11:
-    id: todo
-    snapshot: 31
-  debian12:
-    id: todo
-    snapshot: 32
-  debian13: todo
-  ubuntu22.04: todo
-  ubuntu24.04: todo
-  ubuntu26.04: todo
+  deb:
+    id: 108
+    snapshot: 1584
   # The previous definition uploaded rpm packages to repository 135 (target to confirm)
-  el8: todo
-  el9: todo
-  el10: todo
-  fedora44: todo
-  fedora45: todo
+  el8:
+    id: 110
+    snapshot: 1586
+  el9:
+    id: 111
+    snapshot: 1587
+  el10:
+    id: 109
+    snapshot: 1585
